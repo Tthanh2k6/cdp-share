@@ -1,10 +1,10 @@
 # cdp-share
 
-Chrome 144 and later shows an "Allow remote debugging" prompt for every new DevTools Protocol connection to your everyday Chrome. If an agent reconnects on every step, or you run two MCP servers against the same browser, you click Allow over and over, and the two clients can step on each other's sessions.
+Local daemon that lets many CDP clients (chrome-devtools-mcp, Playwright, Puppeteer) share one approved Chrome remote-debugging connection, so you click Allow once.
 
-cdp-share is a small local daemon that holds one approved connection to Chrome and lets any number of CDP clients connect through it: chrome-devtools-mcp, Playwright, Puppeteer, or your own scripts. You click Allow once. Clients come and go without new prompts, and each one gets its own CDP sessions.
+Chrome 144 and later shows an "Allow remote debugging" prompt for every new DevTools Protocol connection to your everyday Chrome. If an agent reconnects on every step, or you run two MCP servers against the same browser, you click Allow over and over, and the two clients can step on each other's sessions. cdp-share holds one approved connection and hands each client its own CDP sessions.
 
-No runtime dependencies. Node 20 or later.
+Requires Node 20 or later and Chrome with remote debugging turned on. No runtime dependencies.
 
 ## Quick start
 
@@ -125,13 +125,13 @@ await share.close();
 - chrome-devtools-mcp, Playwright and turbo-browser-mcp driving the same Chromium at the same time.
 - The test suite: Playwright 1.65 and Puppeteer 25 against headless Chromium and Google Chrome 157, plus a soak test (3 clients, 30 rounds) that checks for leftover contexts, sessions and memory growth (`CDP_SHARE_SOAK=1 npm run test:soak`).
 
-cdp-share started as the keep-alive bridge inside [turbo-browser-mcp](https://github.com/Tthanh2k6/turbo-browser-mcp).
-
 ## Releases
 
-- **0.2.1 (2026-11-26):** With `--no-focus`, attached page sessions automatically send `Emulation.setFocusEmulationEnabled({ enabled: true })` so background tabs keep `document.hasFocus() === true` and continue rendering without blank screenshots. Pass `--no-focus-emulation` (`CDP_SHARE_NO_FOCUS_EMULATION=1`) to turn focus emulation off.
-- **0.2.0 (2026-11-26):** Added `--no-focus` (`CDP_SHARE_NO_FOCUS`) to open new `Target.createTarget` tabs in the background and answer `Target.activateTarget` / `Page.bringToFront` without stealing window focus (#1, thanks to Matt Van Horn / `@mvanhorn`).
-- **0.1.0 (2026-11-17):** Initial release: single approved Chrome remote-debugging connection multiplexed across CDP clients with isolated sessions, token auth, URL filtering, and JSONL audit log.
+- 0.2.1 (2026-11-26): With `--no-focus`, attached page sessions automatically send `Emulation.setFocusEmulationEnabled({ enabled: true })` so background tabs keep `document.hasFocus() === true` and continue rendering without blank screenshots. Pass `--no-focus-emulation` (`CDP_SHARE_NO_FOCUS_EMULATION=1`) to turn focus emulation off.
+- 0.2.0 (2026-11-26): Added `--no-focus` (`CDP_SHARE_NO_FOCUS`) to open new `Target.createTarget` tabs in the background and answer `Target.activateTarget` / `Page.bringToFront` without stealing window focus (#1, thanks to Matt Van Horn / `@mvanhorn`).
+- 0.1.0 (2026-11-17): Initial release: single approved Chrome remote-debugging connection multiplexed across CDP clients with isolated sessions, token auth, URL filtering, and JSONL audit log.
+
+cdp-share started as the keep-alive bridge inside [turbo-browser-mcp](https://github.com/Tthanh2k6/turbo-browser-mcp).
 
 ## License
 
