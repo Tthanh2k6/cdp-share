@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import https from 'node:https';
 import { WS_GUID, WsConnection } from './ws.mjs';
 
 export const VERSION = '0.2.1';
@@ -94,6 +95,10 @@ export async function createBridge({
   const includeRe = compileRe(includeUrl, 'include-url');
   const excludeRe = compileRe(excludeUrl, 'exclude-url');
   const filterActive = Boolean(includeRe || excludeRe);
+  const upstreamEndpoint = new URL(upstreamUrl);
+  const upstreamTransport = upstreamEndpoint.protocol === 'wss:' ? https : http;
+  const upstreamHttpUrl = new URL(upstreamEndpoint);
+  upstreamHttpUrl.protocol = upstreamEndpoint.protocol === 'wss:' ? 'https:' : 'http:';
   const emulateFocus = Boolean(noFocus) && focusEmulation !== false && !noFocusEmulation;
   const focusEmulatedSessions = new Set();
   const startedAt = Date.now();
@@ -458,9 +463,9 @@ export async function createBridge({
     return new Promise((resolve, reject) => {
       const parsed = new URL(upstreamUrl);
       const key = crypto.randomBytes(16).toString('base64');
-      const req = http.request({
+      const req = upstreamTransport.request({
         hostname: parsed.hostname || '127.0.0.1',
-        port: Number(parsed.port) || 9222,
+        port: Number(parsed.port) || (parsed.protocol === 'wss:' ? 443 : 80),
         path: `${parsed.pathname || '/'}${parsed.search || ''}`,
         method: 'GET',
         headers: { Host: parsed.host, Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Key': key, 'Sec-WebSocket-Version': '13' },
@@ -530,8 +535,7 @@ export async function createBridge({
   // browser URL. Chrome 144+ inspect mode would show a fresh "Allow" prompt, so never retry there.
   async function upstreamStillSameBrowser() {
     try {
-      const u = new URL(upstreamUrl);
-      const res = await fetch(`http://${u.hostname}:${u.port}/json/version`, { signal: AbortSignal.timeout(800) });
+      const res = await fetch(new URL('/json/version', upstreamHttpUrl), { signal: AbortSignal.timeout(800) });
       if (!res.ok) return false;
       const data = await res.json();
       return Boolean(data) && data.webSocketDebuggerUrl === upstreamUrl;
@@ -562,17 +566,31 @@ export async function createBridge({
     try { await onUpstreamLost?.(); } catch {}
   }
 
-  await connectUpstream();
+  function cleanupFailedStartup() {
+    shuttingDown = true;
+    try { upstreamWs?.close(); } catch {}
+    if (auditFd !== null) {
+      try { fs.closeSync(auditFd); } catch {}
+      auditFd = null;
+    }
+  }
+
+  try {
+    await connectUpstream();
+  } catch (err) {
+    cleanupFailedStartup();
+    throw err;
+  }
 
   // ---- HTTP side ----
   const upstreamHttpBase = (() => {
     const u = new URL(upstreamUrl);
-    return { hostname: u.hostname, port: Number(u.port) || 80 };
+    return { hostname: u.hostname, port: Number(u.port) || (u.protocol === 'wss:' ? 443 : 80) };
   })();
 
   function passthrough(method, urlPath) {
     return new Promise((resolve) => {
-      const req = http.request({ ...upstreamHttpBase, path: urlPath, method, timeout: 8000 }, (res) => {
+      const req = upstreamTransport.request({ ...upstreamHttpBase, path: urlPath, method, timeout: 8000 }, (res) => {
         const chunks = [];
         res.on('data', (d) => chunks.push(d));
         res.on('end', () => resolve({ status: res.statusCode || 502, type: res.headers['content-type'] || 'application/json', body: Buffer.concat(chunks) }));
@@ -801,6 +819,13 @@ export async function createBridge({
       const method = String(parsed.method || '');
       const local = (ok, error) => logCommand(client, parsed, ok, error);
 
+      if (method === 'Target.attachToBrowserTarget') {
+        const message = 'Target.attachToBrowserTarget blocked by cdp-share';
+        fail(clientMsgId, -32000, message, parsed.sessionId);
+        local(false, message);
+        return;
+      }
+
       if (!parsed.sessionId && method === 'Browser.close') {
         // A shared client must not close the owner's Chrome: acknowledge and drop only this client.
         reply(clientMsgId, {});
@@ -936,10 +961,18 @@ export async function createBridge({
     };
   });
 
-  await new Promise((resolve, rej) => {
-    server.once('error', rej);
-    server.listen(port, host, () => resolve());
-  });
+  try {
+    await new Promise((resolve, rej) => {
+      server.once('error', rej);
+      server.listen(port, host, () => {
+        server.removeListener('error', rej);
+        resolve();
+      });
+    });
+  } catch (err) {
+    cleanupFailedStartup();
+    throw err;
+  }
 
   let serverLostFired = false;
   const serverLost = (why) => {

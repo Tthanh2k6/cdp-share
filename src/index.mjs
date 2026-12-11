@@ -64,7 +64,7 @@ export async function killVerifiedStaleDaemon(port = DEFAULT_PORT, host = '127.0
   } catch {
     return false;
   }
-  if (!pid || pid === process.pid || !/cli\.mjs/.test(cmd) || !/__daemon\b/.test(cmd) || !new RegExp('--port\s+' + Number(port) + '\b').test(cmd)) return false;
+  if (!pid || pid === process.pid || !/cli\.mjs/.test(cmd) || !/__daemon\b/.test(cmd) || !new RegExp('--port\\s+' + Number(port) + '\\b').test(cmd)) return false;
   try { process.kill(pid); } catch { return false; }
   return waitPortFree(port, host, 2500);
 }

@@ -17,7 +17,7 @@ Usage:
 
 Options:
   --port <n>              port to listen on, 127.0.0.1 only (default ${DEFAULT_PORT})
-  --chrome <url>          Chrome http://host:port or ws://... URL
+  --chrome <url>          Chrome http(s)://host:port or ws(s)://... URL
                           (default: DevToolsActivePort of the default Chrome/Edge/Brave profile, else http://127.0.0.1:9222)
   --token <t|auto>        require a token (?token= on ws URLs, Authorization: Bearer / x-cdp-share-token on HTTP)
   --log <file.jsonl>      audit log: connects, disconnects, commands (no params except Target.* and Page.navigate url)
