@@ -819,7 +819,7 @@ export async function createBridge({
       const method = String(parsed.method || '');
       const local = (ok, error) => logCommand(client, parsed, ok, error);
 
-      if (method === 'Target.attachToBrowserTarget') {
+      if (filterActive && method === 'Target.attachToBrowserTarget') {
         const message = 'Target.attachToBrowserTarget blocked by cdp-share';
         fail(clientMsgId, -32000, message, parsed.sessionId);
         local(false, message);
