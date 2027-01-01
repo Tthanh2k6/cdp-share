@@ -18,7 +18,7 @@ Requires Node 20 or later and Chrome with remote debugging turned on. No runtime
    It prints the address to use and goes to the background:
 
    ```
-   cdp-share 0.2.1 running
+   cdp-share 0.2.2 running
      http: http://127.0.0.1:9333
      ws:   ws://127.0.0.1:9333/devtools/browser/cdp-share
    ```
@@ -128,6 +128,7 @@ await share.close();
 
 ## Releases
 
+- 0.2.2 (2027-01-01): Fixes a crash of the whole browser when a client connected after a shared worker had ended ([#2](https://github.com/Tthanh2k6/cdp-share/issues/2), found and first patched by kiwiwyl). Shared workers are no longer shown to clients.
 - 0.2.1 (2026-11-26): With `--no-focus`, attached page sessions automatically send `Emulation.setFocusEmulationEnabled({ enabled: true })` so background tabs keep `document.hasFocus() === true` and continue rendering without blank screenshots. Pass `--no-focus-emulation` (`CDP_SHARE_NO_FOCUS_EMULATION=1`) to turn focus emulation off.
 - 0.2.0 (2026-11-26): Added `--no-focus` (`CDP_SHARE_NO_FOCUS`) to open new `Target.createTarget` tabs in the background and answer `Target.activateTarget` / `Page.bringToFront` without stealing window focus (#1, thanks to Matt Van Horn / `@mvanhorn`).
 - 0.1.0 (2026-11-17): Initial release: single approved Chrome remote-debugging connection multiplexed across CDP clients with isolated sessions, token auth, URL filtering, and JSONL audit log.

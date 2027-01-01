@@ -35,7 +35,7 @@ describe('CLI: start / status / stop', () => {
   });
 
   it('--version and --help', async () => {
-    assert.equal((await runCli(['--version'])).out.trim(), '0.2.1');
+    assert.equal((await runCli(['--version'])).out.trim(), '0.2.2');
     const h = await runCli(['--help']);
     assert.equal(h.code, 0);
     assert.match(h.out, /--include-url/);

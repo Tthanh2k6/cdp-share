@@ -4,7 +4,7 @@ import http from 'node:http';
 import https from 'node:https';
 import { WS_GUID, WsConnection } from './ws.mjs';
 
-export const VERSION = '0.2.1';
+export const VERSION = '0.2.2';
 export const DEFAULT_PORT = 9333; // not 9224: turbo-browser-mcp's own bridge uses that port
 const BROWSER_PATH = '/devtools/browser/cdp-share';
 const RESUME_FALLBACK_MS = 10000;

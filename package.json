@@ -1,6 +1,6 @@
 {
   "name": "cdp-share",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Share one approved Chrome remote-debugging connection between many CDP clients",
   "keywords": [
     "chrome",
