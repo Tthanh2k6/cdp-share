@@ -113,6 +113,7 @@ await share.close();
 
 ## Known limits
 
+- Shared workers are hidden from clients. Attaching to one that has ended crashes Chrome ([crbug 578393908](https://issues.chromium.org/issues/578393908)).
 - The URL filter checks a tab's URL only. A client already attached to a tab stays attached if the tab later navigates to a hidden URL, and iframes and workers of a visible page are not filtered.
 - Each client gets its own sessions after a tab exists, so an init script registered by one client can miss the first moments of a tab that another client created.
 - The audit log records commands, not events.

@@ -9,7 +9,7 @@ export const DEFAULT_PORT = 9333; // not 9224: turbo-browser-mcp's own bridge us
 const BROWSER_PATH = '/devtools/browser/cdp-share';
 const RESUME_FALLBACK_MS = 10000;
 // Target types Chrome's browser-level auto-attach hands to a client.
-const ATTACHABLE_TYPES = new Set(['page', 'background_page', 'service_worker', 'shared_worker', 'webview']);
+const ATTACHABLE_TYPES = new Set(['page', 'background_page', 'service_worker', 'webview']);
 // Sessionless commands that name a target and must not reach a hidden one.
 const TARGET_GUARDED = new Set([
   'Target.attachToTarget', 'Target.getTargetInfo', 'Target.activateTarget', 'Target.closeTarget', 'Target.exposeDevToolsProtocol',
@@ -104,6 +104,9 @@ export async function createBridge({
   const startedAt = Date.now();
 
   function targetAllowed(info) {
+    // Shared workers are never held or handed out. Chrome keeps an ended one alive while a session is attached and does not say
+    // it ended; the next Target.attachToTarget on it crashes the whole browser (https://issues.chromium.org/issues/578393908).
+    if (info?.type === 'shared_worker') return false;
     if (!filterActive || !info || info.type === 'browser') return true;
     const url = info.url || '';
     if (excludeRe && excludeRe.test(url)) return false;
@@ -248,9 +251,16 @@ export async function createBridge({
   function handleNewTarget(params) {
     const s0 = params.sessionId;
     if (!targetAllowed(params.targetInfo)) {
-      // Hidden target: let it run and drop the bridge's hold at once. No client will ever see it.
-      if (params.waitingForDebugger) void callUpstreamInternal('Runtime.runIfWaitingForDebugger', {}, s0);
-      void callUpstreamInternal('Target.detachFromTarget', { sessionId: s0 });
+      // Hidden target: let it run and drop the bridge's hold. No client will ever see it.
+      // Detach only after the target confirmed it runs: a shared worker detached earlier stays paused for good.
+      const drop = () => void callUpstreamInternal('Target.detachFromTarget', { sessionId: s0 });
+      if (!params.waitingForDebugger) return drop();
+      let timer;
+      const fallback = new Promise((resolve) => { timer = setTimeout(resolve, RESUME_FALLBACK_MS); });
+      void Promise.race([callUpstreamInternal('Runtime.runIfWaitingForDebugger', {}, s0), fallback]).then(() => {
+        clearTimeout(timer);
+        drop();
+      });
       return;
     }
     bridgeAttached.set(s0, params);
@@ -313,7 +323,7 @@ export async function createBridge({
         c.createdContexts.delete(pending.contextId);
       } else if (pending.method === 'Target.createTarget' && msg.result?.targetId) {
         c.allowedTargets.add(msg.result.targetId);
-      } else if (pending.method === 'Target.getTargets' && filterActive && Array.isArray(msg.result?.targetInfos)) {
+      } else if (pending.method === 'Target.getTargets' && Array.isArray(msg.result?.targetInfos)) {
         msg = { ...msg, result: { ...msg.result, targetInfos: msg.result.targetInfos.filter((i) => allowedFor(c, i)) } };
       }
       if ((pending.method === 'Target.attachToTarget' || pending.method === 'Target.attachToBrowserTarget') && msg.result?.sessionId) {
@@ -349,7 +359,8 @@ export async function createBridge({
     for (const c of clients) {
       if (c.closed || c.pageSession || !c.discover) continue;
       if (!filterActive) {
-        c.send(rawText);
+        // A shared worker announced here would never be attached, and Puppeteer waits for every target it was told about.
+        if (info?.type !== 'shared_worker') c.send(rawText);
         continue;
       }
       if (msg.method === 'Target.targetCreated') {
@@ -888,8 +899,8 @@ export async function createBridge({
           local(true);
           return;
         }
-      } else if (filterActive) {
-        // Target filter: hidden targets answer like unknown ones.
+      } else if (filterActive || method === 'Target.attachToTarget') {
+        // Hidden targets (URL filter, shared workers) answer like unknown ones.
         let blockedMsg = '';
         if (TARGET_GUARDED.has(method) && parsed.params?.targetId && !client.allowedTargets.has(parsed.params.targetId)) {
           const id = parsed.params.targetId;
